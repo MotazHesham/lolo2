@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Love Quiz – Replay Session</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/rrweb-player@latest/dist/style.css">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #f5f5f5; }
+    h1 { margin-top: 0; }
+    .toolbar { margin-bottom: 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    label { font-weight: 600; }
+    select { padding: 0.5rem 1rem; font-size: 1rem; min-width: 280px; }
+    button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+    #player-container { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .help { margin-top: 1rem; padding: 1rem; background: #e8e8e8; border-radius: 8px; font-size: 0.9rem; }
+    .help code { background: #ccc; padding: 0.1em 0.4em; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Replay recorded session (rrweb)</h1>
+  <div class="toolbar">
+    <label for="session-select">Session file:</label>
+    <select id="session-select">
+      <option value="">-- Load session list first --</option>
+    </select>
+    <button type="button" id="btn-load">Load &amp; replay</button>
+  </div>
+  <div id="player-container"></div>
+  <div class="help">
+    <p><strong>How to run a recorded session</strong></p>
+    <ol>
+      <li>Run the app: <code>php artisan serve</code> (or your Laravel URL).</li>
+      <li>Open <a href="{{ url('/replay') }}">Replay</a>, choose a session and click “Load &amp; replay”.</li>
+    </ol>
+    <p>Sessions are stored in <code>storage/app/quiz-sessions/</code>.</p>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/rrweb-player@latest/dist/index.js"></script>
+  <script>
+    (function () {
+      const select = document.getElementById('session-select');
+      const btnLoad = document.getElementById('btn-load');
+      const container = document.getElementById('player-container');
+      let playerInstance = null;
+
+      async function loadSessionList() {
+        try {
+          const res = await fetch('{{ url("/api/sessions") }}');
+          const list = await res.json();
+          select.innerHTML = '<option value="">-- Choose a session --</option>';
+          list.forEach(function (item) {
+            const opt = document.createElement('option');
+            opt.value = item.filename;
+            opt.textContent = item.filename + ' (' + item.savedAt.slice(0, 19) + ')';
+            select.appendChild(opt);
+          });
+        } catch (e) {
+          select.innerHTML = '<option value="">Failed to load list</option>';
+          console.error(e);
+        }
+      }
+
+      async function loadAndReplay(filename) {
+        if (!filename) return;
+        try {
+          const res = await fetch('{{ url("/api/session") }}/' + encodeURIComponent(filename));
+          const data = await res.json();
+          const recorded = data.recordedSessions;
+          if (!recorded || !recorded.length || !recorded[0].events || !recorded[0].events.length) {
+            alert('This session has no rrweb recording (events array empty).');
+            return;
+          }
+          const events = recorded[0].events;
+
+          if (playerInstance) {
+            container.innerHTML = '';
+            playerInstance = null;
+          }
+          playerInstance = new rrwebPlayer({
+            target: container,
+            props: {
+              events: events,
+              width: Math.min(1024, window.innerWidth - 32),
+              height: Math.min(768, window.innerHeight - 200),
+              showController: true,
+              autoPlay: false,
+            },
+          });
+        } catch (e) {
+          alert('Failed to load or replay: ' + e.message);
+          console.error(e);
+        }
+      }
+
+      btnLoad.addEventListener('click', function () {
+        loadAndReplay(select.value);
+      });
+      loadSessionList();
+    })();
+  </script>
+</body>
+</html>
